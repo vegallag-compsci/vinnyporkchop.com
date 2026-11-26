@@ -1,23 +1,7 @@
 :root {
-  --ink: #fff;
-  --paper: #000;
-  --grain-opacity: 0.09;
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-normal: 300ms;
-  --duration-slow: 600ms;
-
   color-scheme: dark;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-:root[data-inverted] {
-  --ink: #000;
-  --paper: #fff;
-  --grain-opacity: 0.14;
-  color-scheme: light;
 }
 
 *,
@@ -35,57 +19,124 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  background: var(--paper);
-  color: var(--ink);
+  background: #000;
   -webkit-tap-highlight-color: transparent;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  body,
-  body * {
-    cursor: none;
-  }
 }
 
 .stage {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding-inline: 16px;
+  overflow: hidden;
   isolation: isolate;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
 }
 
-/* Film grain: a turbulence tile jittered in steps so it reads as texture, not motion. */
-.stage::before {
+.stage:focus-visible::after {
   content: '';
   position: absolute;
-  inset: -50%;
-  z-index: -1;
+  inset: 6px;
+  z-index: 10;
+  border: 2px solid #fff;
+  border-radius: 8px;
   pointer-events: none;
-  opacity: var(--grain-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.4 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grain 0.6s steps(6) infinite;
 }
 
-@keyframes grain {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-3%, 2%); }
-  40% { transform: translate(2%, -4%); }
-  60% { transform: translate(-4%, -1%); }
-  80% { transform: translate(3%, 3%); }
-  100% { transform: translate(0, 0); }
+.fx-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
-/* Theme flip: the new snapshot is clipped open from the click point by JS. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+/* Each scene is one image: a blurred, cover-fit reflection behind it and the full image centred on top. */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .stage::before {
-    animation: none;
-  }
+.scene[data-active] {
+  z-index: 1;
+  visibility: visible;
+}
+
+.scene__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* The scale hides the soft, transparent edge that blur leaves behind. */
+  transform: scale(1.2);
+  filter: blur(48px) saturate(1.35) brightness(0.7);
+  pointer-events: none;
+}
+
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.scene__frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.scene.is-frying .scene__frame {
+  filter: url(#fry);
+}
+
+.scene__img {
+  display: block;
+  max-width: 100vw;
+  max-height: 100vh;
+  max-height: 100dvh;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* Shockwave ring that rides the edge of the reveal. */
+.shock {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  z-index: 3;
+  width: var(--size, 0);
+  height: var(--size, 0);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 3px var(--core),
+    0 0 40px 14px var(--glow),
+    inset 0 0 50px 16px var(--glow);
+  mix-blend-mode: screen;
+}
+
+/* Impact flash at the click point. */
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--x, 50%) var(--y, 50%),
+    var(--core) 0%,
+    var(--glow) 18%,
+    transparent 60%
+  );
+  mix-blend-mode: screen;
 }
