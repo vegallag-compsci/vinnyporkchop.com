@@ -27,7 +27,7 @@ Personal site: React 19 + Vite in `front-end/`, Vercel serverless functions in `
 `npm run lint` and `npm run build` in `front-end/` must pass.
 
 ## Roles
-Project agents live in `.claude/agents/`: `project-manager`, `senior-engineer`, `devops`, `qa`, `security`. Delegate review and testing to `qa` / `security` so they judge the work without the author's assumptions.
+Project agents live in `.claude/agents/`: `project-manager`, `senior-engineer`, `front-end-engineer`, `devops`, `qa`, `security`. Delegate review and testing to `qa` / `security` so they judge the work without the author's assumptions.
 
 - If a session's first message says "you are the <role> agent", read `.claude/agents/<role>.md` and follow it for the whole session, including its limits on what you may edit.
 - Sessions don't share conversations. Hand-offs go through files: `PLAN.md` (task board, owned by `project-manager`) and the repo itself. When you finish a task, update its Status in `PLAN.md` and end with a short report another session can act on.
