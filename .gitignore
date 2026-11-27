@@ -5,6 +5,9 @@
 !env.example
 !.env.example
 
+# claude code: personal settings stay local (agents, CLAUDE.md are shared)
+.claude/settings.local.json
+
 # vercel cli (created by `vercel link`)
 .vercel/
 
