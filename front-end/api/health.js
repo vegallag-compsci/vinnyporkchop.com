@@ -12,13 +12,17 @@ async function probe(url, key, path) {
 }
 
 export async function GET() {
-  const url = process.env.VITE_SUPABASE_URL
+  const rawUrl = process.env.VITE_SUPABASE_URL
+  // Use only the origin, so a pasted path or trailing slash (e.g. ".../rest/v1/") can't break the checks.
+  const url = rawUrl ? new URL(rawUrl).origin : null
   const publishable = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
   const secret = process.env.SUPABASE_SECRET_KEY
 
   const result = {
     environment: process.env.VERCEL_ENV ?? 'unknown',
     projectRef: url ? new URL(url).hostname.split('.')[0] : null,
+    // Should be exactly "https://<ref>.supabase.co" with nothing after it.
+    urlIsClean: rawUrl === url,
     present: { url: !!url, publishableKey: !!publishable, secretKey: !!secret },
     looksRight: {
       publishableKey: !!publishable?.startsWith('sb_publishable_'),
