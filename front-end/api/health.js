@@ -11,6 +11,27 @@ async function probe(url, key, path) {
   }
 }
 
+const BLOCKED = [401, 403]
+
+async function checkBrowserLockout(url, key) {
+  const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=minimal' }
+  try {
+    const read = await fetch(`${url}/rest/v1/visits?select=id&limit=1`, { headers })
+    // An empty insert: if this ever succeeds it adds one blank row, which is itself the warning sign.
+    const write = await fetch(`${url}/rest/v1/visits`, { method: 'POST', headers, body: '{}' })
+    const readRows = read.ok ? (await read.json()).length : 0
+    return {
+      readStatus: read.status,
+      writeStatus: write.status,
+      tableExists: read.status !== 404,
+      // A 200 that returns no rows means RLS is still filtering, which is also safe.
+      locked: (BLOCKED.includes(read.status) || (read.ok && readRows === 0)) && BLOCKED.includes(write.status),
+    }
+  } catch {
+    return { locked: false, error: 'unreachable' }
+  }
+}
+
 export async function GET() {
   const rawUrl = process.env.VITE_SUPABASE_URL
   // Use only the origin, so a pasted path or trailing slash (e.g. ".../rest/v1/") can't break the checks.
@@ -39,8 +60,16 @@ export async function GET() {
     result.secretKeyStatus = await probe(url, secret, '/auth/v1/admin/users?per_page=1')
   }
 
+  if (url && publishable) {
+    // The browser (publishable) key must NOT be able to read or write visits.
+    // 401/403 = blocked (good). 404 = table missing. 2xx = the browser can get in (bad).
+    result.visitsFromBrowser = await checkBrowserLockout(url, publishable)
+  }
+
   result.ok =
-    result.publishableKeyStatus === 200 && result.secretKeyStatus === 200
+    result.publishableKeyStatus === 200 &&
+    result.secretKeyStatus === 200 &&
+    result.visitsFromBrowser?.locked === true
 
   return Response.json(result, {
     status: result.ok ? 200 : 500,
