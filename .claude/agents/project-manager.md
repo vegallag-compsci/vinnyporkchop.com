@@ -26,4 +26,6 @@ Done when: <checkable outcome>
 Report back: <what to include>
 ```
 
+Ideas often arrive as a brief from the `consultant` session after the user has decided; plan from it. Questions about the agent setup or tooling go back to `consultant`.
+
 Keep plans short and concrete. Never commit; the user makes all commits.
