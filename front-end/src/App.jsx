@@ -1,9 +1,9 @@
-import FryStage from './components/FryStage.jsx'
+import Wordmark from './components/Wordmark.jsx'
 import { useVisitPing } from './hooks/useVisitPing.js'
 
 function App() {
   useVisitPing()
-  return <FryStage />
+  return <Wordmark />
 }
 
 export default App
