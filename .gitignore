@@ -1,7 +1,12 @@
 # secrets
 .env
 *.env
+.env.*
 !env.example
+!.env.example
+
+# vercel cli (created by `vercel link`)
+.vercel/
 
 # python
 __pycache__/
