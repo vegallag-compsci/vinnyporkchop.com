@@ -11,7 +11,7 @@ Branch for all of it: `feature/google-login` (user creates it before task 2).
 |---|---|---|---|---|---|
 | 1 | Set up Google OAuth + enable Google provider on **dev** Supabase | devops (user clicks in dashboards) | done | Google provider on in dev; redirect allow-list covers localhost + Vercel previews | — |
 | 2 | Auth data layer: `profiles` migration, `lib/auth.js`, `AuthProvider` + `useAuth` | senior-engineer | review | Hook contract below works against dev; lint + build pass | 1 (for live test) |
-| 3 | Security review of task 2 | security | blocked | No high/medium findings open | 2 |
+| 3 | Security review of task 2 | security | done | No high/medium findings open | 2 |
 | 4 | Apply `profiles` migration to **dev** | devops | todo | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
 | 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | todo | Header renders both states from `useAuth()` only; lint + build pass | 2 |
 | 6 | Test locally and on the branch preview | qa | todo | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
@@ -92,6 +92,13 @@ Clean: RLS on, grants explicit, `anon` fully revoked, `authenticated` select-own
   - Only this project can hold that branch address. Each future branch that needs sign-in on its preview gets its own exact entry (README → Supabase).
   - Not verified from outside: `/authorize` passes `redirect_to` through unchanged, and Supabase only checks it at the callback after a real Google sign-in. QA checks it in task 6 (preview redirects back to the preview, and nowhere else).
 - **2 (Email provider):** disabled on dev. Confirmed: `/auth/v1/settings` → `google: true`, `email: false`. Task 8 does the same on main.
+
+**Task 3 re-review (security, 2026-11-30)**: **passed; task 4 can proceed.** No high or medium findings remain open.
+- **1 fixed:** `src/lib/supabase.js:11` sets `flowType: 'pkce'`, and the built `auth` chunk includes it. The allow-list is now exact entries only, with no wildcard. What I can't check from outside is that Supabase rejects an unlisted `redirect_to` at the callback; QA covers that in task 6.
+- **2 fixed:** dev `/auth/v1/settings` lists only `google`. A `POST /auth/v1/signup` probe returned `400 Email signups are disabled`. Task 8 must repeat this on main.
+- **3 fixed in the DB:** I read the new helpers in `migrations/20261130120000_create_profiles.sql:28-48` (`immutable`, `search_path = ''`, execute revoked) and re-ran their expressions on dev. A Google `https` avatar passes. `http:`, `javascript:`, `data:` and >2048-char URLs → null. A 500-char name → 80. Blank, `{}` and null → null. The UI half (render the avatar only if it starts with `https://`) is still part of task 5.
+- **4 still open (low):** security headers/CSP, to add as a follow-up in Next.
+- Lint and build pass. The bundle has no secret key (main 69.84 kB, `auth` 56.46 kB gzip). The working tree was clean at `992c1ca`.
 
 **Task 4**
 ```
