@@ -12,7 +12,7 @@ Branch: `feature/security-headers` (user creates it before task 1).
 | 0 | Google sign-in cleanup: remove the dev redirect entry for the merged branch; confirm the Google consent screen shows "In production" | user | todo | Dev allow-list = localhost entries only; Audience = In production | — |
 | 1 | Add `front-end/vercel.json` with CSP + security headers | senior-engineer | review | Headers served by `vercel dev`; sign-in, avatar, `/api/*` still work; lint + build pass | — |
 | 2 | Security review of the headers | security | done | No high/medium findings open | 1 |
-| 3 | Test on the branch preview | qa | todo | Sign in/out, avatar, visit ping, no CSP violations in console | 2 |
+| 3 | Test on the branch preview | qa | done | Sign in/out, avatar, visit ping, no CSP violations in console | 2 |
 | 4 | User commits, pushes, checks preview, merges; devops checks production headers | user → devops | todo | Production responses carry the headers; sign-in still works | 3 |
 
 ### Briefs
@@ -119,6 +119,18 @@ Context: PLAN.md tasks 1–2. Add the preview's exact URL to the dev Supabase re
 Done when: every case passes or fails with steps to reproduce.
 Report back: pass/fail per case. Update task 3 Status in PLAN.md.
 ```
+
+**Task 3 report (qa, 2026-11-30)**: **passed; task 4 can proceed.** No bugs found. Tested on `https://vinnyporkchop-com-git-feature-security-headers-porkchop1.vercel.app`, whose deployment (13:23:16) was built from `e267681`.
+- **Headers:** `/`, `/api/health`, and the JS assets all carry the exact CSP from the task 1 report, plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`. Vercel adds HSTS by itself. The served page has 0 inline scripts and 0 `<style>` tags.
+- **`/api/health`:** `ok: true`, `environment: preview`, dev project.
+- **`/api/visit`:** returns 204, and the row landed in dev `visits`.
+- **Sign in:** the redirect lands back on the preview with a clean URL. The avatar loads from `lh3.googleusercontent.com`. Dev `profiles.last_sign_in_at` updated, so the PKCE token exchange (`connect-src`) wasn't blocked.
+- **Refresh:** stays signed in.
+- **Sign out:** the button comes back and every `sb-*` key is cleared. The session from this test is gone on dev, so the `/auth/v1/logout` call went through. A `securitypolicyviolation` listener caught 0 events during sign-out.
+- **CSP violations:** only `https://vercel.live/_next-live/feedback/feedback.js` (the Vercel toolbar, `script-src`) is blocked, on each load. That's accepted noise per tasks 1–2. Nothing from the app is blocked.
+- **Layout:** desktop and 375px look unchanged, with no horizontal scroll. The wordmark animation still plays under `style-src 'self'`.
+- **Not tested:** production headers (task 4, devops, on `www`), and a first-time Google consent screen. The consent screen is on Google's origin, so this CSP doesn't apply to it.
+- **For the user (task 0 / cleanup):** the dev allow-list now also has the `...git-feature-security-headers...` entry. Remove it after this branch merges.
 
 ## Next
 - **Optional polish (front-end-engineer):** raise the Sign out button's touch target to 44px on touch devices (QA nit; it already passes WCAG AA).
