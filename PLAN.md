@@ -12,7 +12,7 @@ Branch for all of it: `feature/google-login` (user creates it before task 2).
 | 1 | Set up Google OAuth + enable Google provider on **dev** Supabase | devops (user clicks in dashboards) | done | Google provider on in dev; redirect allow-list covers localhost + Vercel previews | — |
 | 2 | Auth data layer: `profiles` migration, `lib/auth.js`, `AuthProvider` + `useAuth` | senior-engineer | review | Hook contract below works against dev; lint + build pass | 1 (for live test) |
 | 3 | Security review of task 2 | security | done | No high/medium findings open | 2 |
-| 4 | Apply `profiles` migration to **dev** | devops | todo | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
+| 4 | Apply `profiles` migration to **dev** | devops | done | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
 | 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | review | Header renders both states from `useAuth()` only; lint + build pass | 2 |
 | 6 | Test locally and on the branch preview | qa | todo | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
 | 7 | User commits, pushes branch, checks preview, merges to `main` | user | todo | Merged | 6 |
@@ -108,6 +108,19 @@ Context: Security review (task 3) passed. Run `npx supabase db push --remote` fr
 Done when: migration listed on dev; RLS on; signing in once creates a profiles row (check with the MCP); advisors show no new warnings.
 Report back: migration applied, advisor results. Update task 4 Status in PLAN.md.
 ```
+
+**Task 4 report (devops, 2026-11-30)**: done on dev. Main not touched.
+- **Changed before applying:** `handle_user_sign_in()` was update-only, so a user created before the migration (dev had 1) would never get a row. It's now `insert ... on conflict (id) do update`: name and avatar go through the cleaning helpers, `created_at` comes from `auth.users.created_at`, and empty or rejected values keep the old ones. Security re-reviewed just this function and passed it.
+- **Applied:** dry run, then `npx supabase db push --remote`. Dev migrations: create_visits, grant_visits_to_service_role, revoke_visits_from_browser_roles, create_profiles.
+- **Verified on dev:**
+  - RLS is on.
+  - `anon` has no privileges, `authenticated` has `select` only, `service_role` has none.
+  - There is one policy, "Users can read their own profile" (select, authenticated).
+  - Triggers `on_auth_user_created` and `on_auth_user_signed_in` exist on `auth.users`.
+  - The 2 trigger functions are `security definer`. All 4 functions have `search_path=""`, and none can be called by anon or authenticated.
+- **Sign-in check:** the user signed out and back in on localhost. There is 1 `auth.users` row and 1 `profiles` row with a name, an `https://` avatar, a fresh `last_sign_in_at`, and `created_at` equal to the auth account's. This was the pre-existing account, so the upsert path is proven. A brand-new account (the insert trigger) is in QA's task 6 cases.
+- **Advisors:** security shows only the 2 known items (`visits` RLS-no-policy info, leaked-password protection; that one is moot with Email off). Performance shows none. No new warnings.
+- **For task 8:** the same migration file, now with the upsert, goes to main.
 
 **Task 5**
 ```
