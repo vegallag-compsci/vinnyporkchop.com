@@ -11,7 +11,7 @@ Branch: `feature/security-headers` (user creates it before task 1).
 |---|---|---|---|---|---|
 | 0 | Google sign-in cleanup: remove the dev redirect entry for the merged branch; confirm the Google consent screen shows "In production" | user | todo | Dev allow-list = localhost entries only; Audience = In production | — |
 | 1 | Add `front-end/vercel.json` with CSP + security headers | senior-engineer | review | Headers served by `vercel dev`; sign-in, avatar, `/api/*` still work; lint + build pass | — |
-| 2 | Security review of the headers | security | todo | No high/medium findings open | 1 |
+| 2 | Security review of the headers | security | done | No high/medium findings open | 1 |
 | 3 | Test on the branch preview | qa | todo | Sign in/out, avatar, visit ping, no CSP violations in console | 2 |
 | 4 | User commits, pushes, checks preview, merges; devops checks production headers | user → devops | todo | Production responses carry the headers; sign-in still works | 3 |
 
@@ -88,6 +88,28 @@ Context: PLAN.md task 1 report. Check the CSP is as tight as the app allows (no 
 Done when: findings reported by severity with file:line; say whether QA can proceed.
 Report back: findings. Update task 2 Status in PLAN.md.
 ```
+
+**Task 2 report (security, 2026-11-30)**: **passed; QA (task 3) can proceed.** No high or medium findings. Reviewed `69c46ad`.
+
+Low / optional, none blocking:
+1. **Low: `img-src 'self' https:` is wider than the app needs** (`front-end/vercel.json:10`). Google is the only sign-in provider, and its avatars come from `*.googleusercontent.com`. `https:` also lets an injected `<img>` send a request to any host. The avatar URL comes from session `user_metadata`, which the user can edit, but only they see it. **Recommend** `img-src 'self' https://*.googleusercontent.com`. A blocked image fires `onError`, so `UserBadge` falls back to the initial letter. Keep `https:` only if another provider is planned.
+2. **Nit: no `Permissions-Policy` or `X-Frame-Options`.** `frame-ancestors 'none'` already covers framing in every current browser. If you want them: `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()` and `X-Frame-Options: DENY`.
+3. **Nit: no CSP violation reporting.** Violations on production stay invisible. That's fine for now; revisit if the site grows third-party pieces.
+4. **For later:** `connect-src` has no `wss:`. That's correct today: realtime code ships in the auth chunk but never opens a socket. Any future realtime feature must add `wss://<project>.supabase.co`.
+
+Judgements asked for:
+- **`devCommand`** (`vercel.json:3`): no security concern. It affects only `vercel dev`, never deployments. `vite preview` binds to localhost only, since `--host` isn't passed. The build uses Development env, which bundles only the public `VITE_` vars. `dist/` is gitignored. It costs hot reload under `vercel dev` (`npm run dev` still has it), but it's the right call: local tests now run under the exact production policy.
+- **Not allowing `vercel.live`**: agreed. The toolbar loads only for signed-in team members on previews, never for visitors, and `vercel.json` can't vary headers by environment. Loosening `script-src`/`frame-src` everywhere to allow it would be a bad trade. QA treats `vercel.live` violations as noise, or the user turns the toolbar off for Preview.
+
+Checked clean:
+- **Fetch directives and the CSP:** `script-src 'self'` with no `unsafe-inline`/`unsafe-eval`. `style-src 'self'`. `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`. Everything else falls back to `default-src 'self'`. `connect-src` lists only the two own Supabase projects, which is fine across environments.
+- **Built `dist/index.html` and production HTML:** the build has one external module script, one stylesheet, and no inline script, style, or event handler. The served production HTML has 0 inline scripts, so Vercel injects nothing.
+- **Bundle and source:** no `eval` or `new Function` in the bundle; no `innerHTML`, `dangerouslySetInnerHTML`, `document.write` or `cssText` in `src/`.
+- **Headers on every route:** `/(.*)` covers `/` and `/api/*`. senior-engineer verified it locally; devops confirms on production in task 4.
+- `nosniff` and `strict-origin-when-cross-origin` are set.
+- **HSTS:** already sent by Vercel on production (`max-age=63072000`), so it's not needed in `vercel.json`.
+- **Dependencies:** `npm audit --omit=dev` finds 0. The full audit shows a moderate `minimatch` ReDoS through `eslint`, a dev-only package that never ships.
+- **For task 4 (devops):** production's canonical host is `https://www.vinnyporkchop.com`. The apex and `http://` both 308-redirect to it, so check the headers on `www`, both `/` and `/api/health`.
 
 **Task 3**
 ```
