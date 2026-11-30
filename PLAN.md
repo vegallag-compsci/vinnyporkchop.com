@@ -10,7 +10,7 @@ Branch for all of it: `feature/google-login` (user creates it before task 2).
 | # | Task | Owner | Status | Done when | Depends on |
 |---|---|---|---|---|---|
 | 1 | Set up Google OAuth + enable Google provider on **dev** Supabase | devops (user clicks in dashboards) | done | Google provider on in dev; redirect allow-list covers localhost + Vercel previews | — |
-| 2 | Auth data layer: `profiles` migration, `lib/auth.js`, `AuthProvider` + `useAuth` | senior-engineer | todo | Hook contract below works against dev; lint + build pass | 1 (for live test) |
+| 2 | Auth data layer: `profiles` migration, `lib/auth.js`, `AuthProvider` + `useAuth` | senior-engineer | review | Hook contract below works against dev; lint + build pass | 1 (for live test) |
 | 3 | Security review of task 2 | security | todo | No high/medium findings open | 2 |
 | 4 | Apply `profiles` migration to **dev** | devops | todo | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
 | 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | todo | Header renders both states from `useAuth()` only; lint + build pass | 2 |
@@ -52,6 +52,16 @@ Context: Read PLAN.md "Now — Google sign-in" → Decisions. Build: (a) migrati
 Done when: signing in/out works locally against dev using the hook; lint + build pass; migration file written but not applied.
 Report back: files changed, the final hook contract, bundle size before→after, what wasn't verified, commit message. Update task 2 Status in PLAN.md.
 ```
+
+**Task 2 report (senior-engineer, 2026-11-30)**
+- Files: `supabase/migrations/20261130120000_create_profiles.sql` (written, NOT applied), `src/lib/auth.js`, `src/hooks/useAuth.js`, `src/main.jsx` (wraps `<App/>` in `AuthProvider`), comment in `src/lib/supabase.js`; repo-root `.claude/launch.json` (Vite preview config for agents).
+- Hook contract is exactly as above. `useAuth()` throws if used outside `AuthProvider`.
+- Changes from the Decisions: one `onAuthStateChange` subscription in place of `getSession` + subscribe, because it emits `INITIAL_SESSION` first; that call lives in `lib/auth.js` (`onSessionChange`) so every `supabase.auth` call is in one file. `useAuth.js` loads `lib/auth.js` with a dynamic import.
+- Bundle (gzip): main JS 68.95 → 69.84 kB; supabase-js lands in a lazy `auth` chunk (56.45 kB) that loads after first paint.
+- Verified locally against dev: signed-out → Google → back to localhost signed in with name + avatar; refresh stays signed in; sign out clears the session.
+- Not verified: the `profiles` table and triggers (they need task 4); preview URL redirects (task 6).
+- For front-end-engineer: after sign-in the URL keeps a bare `#` (supabase-js strips the tokens and leaves the hash). It's cosmetic; clear it with `history.replaceState` if wanted.
+- For security (task 3): the review scope is the migration plus `lib/auth.js` (`redirectTo = window.location.origin`).
 
 **Task 3**
 ```
