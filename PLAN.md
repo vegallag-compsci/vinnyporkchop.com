@@ -13,7 +13,7 @@ Branch: `feature/security-headers` (user creates it before task 1).
 | 1 | Add `front-end/vercel.json` with CSP + security headers | senior-engineer | review | Headers served by `vercel dev`; sign-in, avatar, `/api/*` still work; lint + build pass | — |
 | 2 | Security review of the headers | security | done | No high/medium findings open | 1 |
 | 3 | Test on the branch preview | qa | done | Sign in/out, avatar, visit ping, no CSP violations in console | 2 |
-| 4 | User commits, pushes, checks preview, merges; devops checks production headers | user → devops | todo | Production responses carry the headers; sign-in still works | 3 |
+| 4 | User commits, pushes, checks preview, merges; devops checks production headers | user → devops | done | Production responses carry the headers; sign-in still works | 3 |
 
 ### Briefs
 
@@ -131,6 +131,23 @@ Report back: pass/fail per case. Update task 3 Status in PLAN.md.
 - **Layout:** desktop and 375px look unchanged, with no horizontal scroll. The wordmark animation still plays under `style-src 'self'`.
 - **Not tested:** production headers (task 4, devops, on `www`), and a first-time Google consent screen. The consent screen is on Google's origin, so this CSP doesn't apply to it.
 - **For the user (task 0 / cleanup):** the dev allow-list now also has the `...git-feature-security-headers...` entry. Remove it after this branch merges.
+
+**Task 4 report (devops, 2026-11-30)**: **done; security headers are live on production.**
+- **Merge:** vegallag-compsci/vinnyporkchop.com#2 merged at 18:29 as `f1e6048`. Every branch commit is on `main`, and local `main` = `origin/main`. The Vercel production deploy is Ready.
+- **Headers on `https://www.vinnyporkchop.com`**, checked on `/`, `/api/health` and the JS asset:
+  - The CSP is byte-for-byte the value in `front-end/vercel.json`.
+  - `X-Content-Type-Options: nosniff`.
+  - `Referrer-Policy: strict-origin-when-cross-origin`.
+  - Vercel's HSTS, `max-age=63072000`.
+- **Served HTML:** 0 inline scripts, 0 `<style>` tags, 0 inline handlers.
+- **`/api/health`:** `ok: true`, main project, `visits` locked.
+- **Redirects:** `https://vinnyporkchop.com`, `http://vinnyporkchop.com` and `http://www.vinnyporkchop.com` all 308 to `https://www.vinnyporkchop.com`.
+- **Live page (built-in browser):** only same-origin JS and CSS loaded, plus `/api/visit` and the lazy `auth` chunk. No console errors, and no CSP violations.
+- **Sign-in on production (user, own browser):** sign in → avatar + "Welcome, {name}.", refresh stays signed in, sign out brings the button back. All worked.
+- **Left for the user (task 0):**
+  - Remove both `...git-feature-google-login...` and `...git-feature-security-headers...` from the dev Redirect URLs.
+  - Confirm Google Audience = In production.
+  - Optionally delete `feature/security-headers` (still on GitHub).
 
 ## Next
 - **Optional polish (front-end-engineer):** raise the Sign out button's touch target to 44px on touch devices (QA nit; it already passes WCAG AA).
