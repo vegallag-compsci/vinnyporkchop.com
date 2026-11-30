@@ -1,0 +1,28 @@
+/* Fixed, out of flow: the wordmark stays centered no matter which auth state renders. */
+.header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--header-h);
+  padding: 0 clamp(16px, 3vw, 32px);
+  font-size: 0.875rem;
+}
+
+.header > * {
+  animation: header-in 0.3s var(--ease-out) both;
+}
+
+@keyframes header-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header > * {
+    animation: none;
+  }
+}
