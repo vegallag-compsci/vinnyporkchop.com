@@ -15,8 +15,8 @@ Branch for all of it: `feature/google-login` (user creates it before task 2).
 | 4 | Apply `profiles` migration to **dev** | devops | done | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
 | 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | done | Header renders both states from `useAuth()` only; lint + build pass | 2 |
 | 6 | Test locally and on the branch preview | qa | done | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
-| 7 | User commits, pushes branch, checks preview, merges to `main` | user | todo | Merged | 6 |
-| 8 | Production: Google provider + redirect URLs on **main** Supabase, push migration to main | devops | todo | Sign-in works on vinnyporkchop.com; `/api/health` ok | 7 + user go-ahead |
+| 7 | User commits, pushes branch, checks preview, merges to `main` | user | done | Merged | 6 |
+| 8 | Production: Google provider + redirect URLs on **main** Supabase, push migration to main | devops | done | Sign-in works on vinnyporkchop.com; `/api/health` ok | 7 + user go-ahead |
 
 ### Decisions
 - **Supabase Auth, Google provider, from the browser.** `supabase.auth.signInWithOAuth({ provider: 'google' })` with the publishable key; no `api/` function and no new secrets in Vercel. The Google client secret lives only in the Supabase dashboard.
@@ -178,6 +178,27 @@ Context: Same setup as task 1, now on main: enable Google provider with the same
 Done when: sign-in works on vinnyporkchop.com, a profiles row appears in main, /api/health returns ok.
 Report back: what was configured, verification results. Update task 8 Status in PLAN.md.
 ```
+
+**Task 7 + 8 report (devops, 2026-11-30)**: Google sign-in is live on production.
+- **Order changed:** the Supabase side went first, so the button worked the moment the merge deployed. The migration is additive and nothing on the old site used it.
+- **Migration:** ran `npx supabase db push --remote=mwruzjjupolqdpcdyoef` after a dry run, with the user's go-ahead. Main lists all 4 migrations, the same as dev. The user ran a SQL check on main: RLS on, `anon` can't read, `authenticated` can select but not insert, both triggers present. The CLI stays linked to dev.
+- **Main Auth (user in dashboard):**
+  - Providers: Google on, with the same OAuth client; Email off.
+  - Site URL: `https://www.vinnyporkchop.com`. The apex redirects to `www` with a 308.
+  - Redirect URLs, exact only: `https://www.vinnyporkchop.com/**` and `https://vinnyporkchop.com/**`.
+  - Google consent screen: publish requested. The user signed in with 2 accounts; whether it shows "In production" isn't confirmed here.
+- **Merge:** PR vegallag-compsci/vinnyporkchop.com#1 merged at 18:04 as `a84c94e`. Local and origin `main` match, and no feature commits are left out. The Vercel production deploy is Ready.
+- **Verified on production:**
+  - `/api/health` → `ok: true`, main project, `visits` locked.
+  - `/auth/v1/settings` → `google: true`, `email: false`. A signup probe → `400 Email signups are disabled`.
+  - `/authorize` → `accounts.google.com`, with main's callback.
+  - No `sb_secret_` in the live bundle.
+  - After the user signed in with 2 Google accounts: 2 `auth.users`, 2 `profiles` rows, all with a name, an `https://` avatar and a fresh `last_sign_in_at`.
+- **Left over (user):**
+  - Remove the dev redirect entry `https://vinnyporkchop-com-git-feature-google-login-porkchop1.vercel.app/**`, now that the branch is merged.
+  - Optionally delete the branch with `git branch -d feature/google-login` and `git push origin --delete feature/google-login`.
+  - Confirm Google Auth Platform → Audience shows "In production".
+- **Still open:** security finding 4 (security headers / CSP). Task 2's Status still reads `review` (senior-engineer / project-manager to close).
 
 ## Next
 -
