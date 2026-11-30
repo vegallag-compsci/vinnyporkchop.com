@@ -1,0 +1,60 @@
+/* Google's dark-theme button colors (surface #131314, border #8e918f). */
+.gsi-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: #e3e3e3;
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out);
+}
+
+/* Hover tint is an overlay fading in by opacity, not an animated background color. */
+.gsi-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-out;
+}
+
+.gsi-logo {
+  flex: none;
+}
+
+.gsi-button:active {
+  transform: scale(0.97);
+}
+
+.gsi-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .gsi-button:hover::after {
+    opacity: 0.08;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsi-button,
+  .gsi-button::after {
+    transition: none;
+  }
+
+  .gsi-button:active {
+    transform: none;
+  }
+}

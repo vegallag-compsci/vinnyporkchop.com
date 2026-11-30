@@ -69,6 +69,7 @@ end;
 $$;
 
 -- Keeps name/avatar in step with Google and records each sign-in.
+-- An upsert, so a user who existed before this migration (or somehow lost their row) gets one on next sign-in.
 -- A bad or missing new value keeps the old one rather than wiping it.
 create function public.handle_user_sign_in()
 returns trigger
@@ -77,12 +78,19 @@ security definer
 set search_path = ''
 as $$
 begin
-  update public.profiles
+  insert into public.profiles (id, full_name, avatar_url, created_at, last_sign_in_at)
+  values (
+    new.id,
+    public.profile_name(new.raw_user_meta_data),
+    public.profile_avatar(new.raw_user_meta_data),
+    coalesce(new.created_at, now()),
+    new.last_sign_in_at
+  )
+  on conflict (id) do update
   set
-    full_name = coalesce(public.profile_name(new.raw_user_meta_data), full_name),
-    avatar_url = coalesce(public.profile_avatar(new.raw_user_meta_data), avatar_url),
-    last_sign_in_at = new.last_sign_in_at
-  where id = new.id;
+    full_name = coalesce(excluded.full_name, public.profiles.full_name),
+    avatar_url = coalesce(excluded.avatar_url, public.profiles.avatar_url),
+    last_sign_in_at = excluded.last_sign_in_at;
   return new;
 end;
 $$;
