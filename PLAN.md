@@ -4,10 +4,99 @@ Shared task board for all agent sessions. The `project-manager` agent owns this 
 
 Status values: `todo` · `in progress` · `blocked` · `review` · `done`
 
-## Now
-| # | Task | Owner | Status | Done when | Notes |
+## Now — Google sign-in
+Branch for all of it: `feature/google-login` (user creates it before task 2).
+
+| # | Task | Owner | Status | Done when | Depends on |
 |---|---|---|---|---|---|
-| | | | | | |
+| 1 | Set up Google OAuth + enable Google provider on **dev** Supabase | devops (user clicks in dashboards) | done | Google provider on in dev; redirect allow-list covers localhost + Vercel previews | — |
+| 2 | Auth data layer: `profiles` migration, `lib/auth.js`, `AuthProvider` + `useAuth` | senior-engineer | todo | Hook contract below works against dev; lint + build pass | 1 (for live test) |
+| 3 | Security review of task 2 | security | todo | No high/medium findings open | 2 |
+| 4 | Apply `profiles` migration to **dev** | devops | todo | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
+| 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | todo | Header renders both states from `useAuth()` only; lint + build pass | 2 |
+| 6 | Test locally and on the branch preview | qa | todo | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
+| 7 | User commits, pushes branch, checks preview, merges to `main` | user | todo | Merged | 6 |
+| 8 | Production: Google provider + redirect URLs on **main** Supabase, push migration to main | devops | todo | Sign-in works on vinnyporkchop.com; `/api/health` ok | 7 + user go-ahead |
+
+### Decisions
+- **Supabase Auth, Google provider, from the browser.** `supabase.auth.signInWithOAuth({ provider: 'google' })` with the publishable key; no `api/` function and no new secrets in Vercel. The Google client secret lives only in the Supabase dashboard.
+- **Sign-in = create account.** The first Google sign-in creates the Supabase user, so one "Continue with Google" button handles both.
+- **"Logins save"** works in two ways: supabase-js keeps the session in localStorage, so a refresh keeps you signed in, and every account is stored in Supabase (`auth.users` plus a `public.profiles` row).
+- **`public.profiles`** (`id` → `auth.users.id`, `full_name`, `avatar_url`, `created_at`, `last_sign_in_at`). A `security definer` trigger on `auth.users` fills it on sign-up and keeps it updated on later sign-ins. RLS is on, and `authenticated` can only select its own row. Revoke everything from `anon`. Later features (comments, etc.) reference it.
+- **One source of truth, no duplicate functions:**
+  - `src/lib/supabase.js` is the only Supabase client (already exists).
+  - `src/lib/auth.js` holds `signInWithGoogle()` and `signOut()`, the only places that call `supabase.auth.*` actions.
+  - `src/hooks/useAuth.js` holds `AuthProvider` (one `getSession` + one `onAuthStateChange` subscription for the whole app) and `useAuth()`.
+  - Components only ever call `useAuth()`. No component imports `supabase` directly.
+- **Hook contract** (senior-engineer defines, front-end-engineer consumes):
+  `useAuth() → { status: 'loading' | 'signed-in' | 'signed-out', user: { name, avatarUrl } | null, signIn(), signOut() }`
+- **UI:** a new `Header` component at the top of the page with two children, `GoogleSignInButton` (signed out) and `UserBadge` (avatar + "Welcome, {name}." + Sign out). It shows nothing while `loading`, so the signed-out button never flashes for a signed-in user. Reserve its height so the wordmark doesn't shift.
+- **Weight:** importing supabase-js puts it in the bundle for the first time. senior-engineer measures gzip before and after, and loads the client lazily if it slows the wordmark's first paint.
+
+### Briefs (paste into each agent's session)
+
+**Task 1**
+```
+Agent: devops
+Task: Enable Google sign-in on the DEV Supabase project (nlmiirsmeqkeiihhnyks) and walk me through the Google Cloud side step by step.
+Context: Supabase Auth with Google provider, called from the browser (signInWithOAuth). I click in the dashboards; you tell me exactly what to click and enter. Needed: Google Cloud OAuth consent screen + Web OAuth client with redirect URI https://nlmiirsmeqkeiihhnyks.supabase.co/auth/v1/callback (add the main project's callback too so we reuse one client later); Google provider enabled in dev with that client ID/secret; Auth URL config: Site URL + redirect allow-list for http://localhost:5173, http://localhost:3000, and the Vercel preview wildcard for this project. Client secret goes only into the Supabase dashboard — never in the repo, .env, or Vercel. Main project is NOT touched in this task. See PLAN.md task 1.
+Done when: Google provider shows enabled in dev; allow-list covers local + previews; consent screen state (testing vs published, test users) is noted.
+Report back: what was configured, the exact redirect URLs allowed, anything left for production (task 8). Update task 1 Status in PLAN.md.
+```
+
+**Task 2**
+```
+Agent: senior-engineer
+Task: Build the auth data layer for Google sign-in on branch feature/google-login.
+Context: Read PLAN.md "Now — Google sign-in" → Decisions. Build: (a) migration creating public.profiles + security-definer trigger on auth.users (insert and sign-in update), RLS on, authenticated selects own row only, revoke all from anon; (b) src/lib/auth.js with signInWithGoogle() (redirectTo = window.location.origin) and signOut(); (c) src/hooks/useAuth.js with AuthProvider (single getSession + onAuthStateChange) and useAuth() matching the contract in PLAN.md exactly; wrap <App/> in AuthProvider. user.name/avatarUrl come from user_metadata (full_name/name, avatar_url/picture). No UI beyond a temporary test if needed — front-end-engineer builds the header. Measure bundle gzip before/after importing supabase-js; lazy-load the client if it is significant. Google provider is enabled on dev (task 1). Do not push the migration; devops does that after security review.
+Done when: signing in/out works locally against dev using the hook; lint + build pass; migration file written but not applied.
+Report back: files changed, the final hook contract, bundle size before→after, what wasn't verified, commit message. Update task 2 Status in PLAN.md.
+```
+
+**Task 3**
+```
+Agent: security
+Task: Review the Google sign-in data layer on branch feature/google-login before its migration is applied.
+Context: PLAN.md task 2 and its Decisions. Check: profiles migration (RLS, grants, revoke from anon, security definer function with fixed search_path, no way for a user to read/write others' rows); redirect allow-list / open-redirect risk in signInWithGoogle; no secrets in repo or VITE_ vars; avatar URL rendering (no injection); session storage assumptions.
+Done when: findings reported by severity with file:line.
+Report back: findings list; say clearly whether task 4 can proceed. Update task 3 Status in PLAN.md.
+```
+
+**Task 4**
+```
+Agent: devops
+Task: Apply the profiles migration from branch feature/google-login to the DEV Supabase project.
+Context: Security review (task 3) passed. Run `npx supabase db push --remote` from front-end/. Main is not touched.
+Done when: migration listed on dev; RLS on; signing in once creates a profiles row (check with the MCP); advisors show no new warnings.
+Report back: migration applied, advisor results. Update task 4 Status in PLAN.md.
+```
+
+**Task 5**
+```
+Agent: front-end-engineer
+Task: Build the top-of-page auth header on branch feature/google-login.
+Context: Read PLAN.md Decisions → UI and Hook contract. Use only useAuth() from src/hooks/useAuth.js — never import supabase. Components: Header.jsx (fixed/top, right-aligned, height reserved so the wordmark doesn't shift), GoogleSignInButton.jsx ("Continue with Google", inline SVG G logo, no icon library), UserBadge.jsx (round avatar with referrerPolicy="no-referrer" + initial-letter fallback if the image fails, text "Welcome, {name}.", small Sign out button). Render nothing while status is 'loading'. Own stylesheet per component; match the dark/white tokens; keyboard focus styles; reduced-motion fallback for any transition.
+Done when: both states look right at desktop and 375px, no console errors, Tab reaches every control; lint + build pass.
+Report back: files, screenshots of both states at both widths, bundle size before→after, commit message. Update task 5 Status in PLAN.md.
+```
+
+**Task 6**
+```
+Agent: qa
+Task: Test Google sign-in on branch feature/google-login locally and on its Vercel preview URL.
+Context: PLAN.md tasks 1–5. Cases: signed-out shows Google button; sign in → avatar + "Welcome, {name}."; refresh keeps you signed in; sign out returns the button; a brand-new Google account creates a profiles row (check via MCP); no button flash on reload while signed in; no layout shift; 375px width; keyboard; console errors; preview redirects back to the preview URL (not localhost or prod).
+Done when: every case passes or fails with steps to reproduce.
+Report back: pass/fail per case, bugs with severity. Update task 6 Status in PLAN.md.
+```
+
+**Task 8**
+```
+Agent: devops
+Task: Turn on Google sign-in in PRODUCTION (main Supabase mwruzjjupolqdpcdyoef) after feature/google-login is merged.
+Context: Same setup as task 1, now on main: enable Google provider with the same OAuth client, Site URL https://vinnyporkchop.com, redirect allow-list for the production domain(s); publish the Google consent screen if still in testing. Then `npx supabase db push --remote=mwruzjjupolqdpcdyoef` — only with my go-ahead.
+Done when: sign-in works on vinnyporkchop.com, a profiles row appears in main, /api/health returns ok.
+Report back: what was configured, verification results. Update task 8 Status in PLAN.md.
+```
 
 ## Next
 -
