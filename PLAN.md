@@ -13,7 +13,7 @@ Branch for all of it: `feature/google-login` (user creates it before task 2).
 | 2 | Auth data layer: `profiles` migration, `lib/auth.js`, `AuthProvider` + `useAuth` | senior-engineer | review | Hook contract below works against dev; lint + build pass | 1 (for live test) |
 | 3 | Security review of task 2 | security | done | No high/medium findings open | 2 |
 | 4 | Apply `profiles` migration to **dev** | devops | todo | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
-| 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | todo | Header renders both states from `useAuth()` only; lint + build pass | 2 |
+| 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | review | Header renders both states from `useAuth()` only; lint + build pass | 2 |
 | 6 | Test locally and on the branch preview | qa | todo | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
 | 7 | User commits, pushes branch, checks preview, merges to `main` | user | todo | Merged | 6 |
 | 8 | Production: Google provider + redirect URLs on **main** Supabase, push migration to main | devops | todo | Sign-in works on vinnyporkchop.com; `/api/health` ok | 7 + user go-ahead |
@@ -117,6 +117,14 @@ Context: Read PLAN.md Decisions → UI and Hook contract. Use only useAuth() fro
 Done when: both states look right at desktop and 375px, no console errors, Tab reaches every control; lint + build pass.
 Report back: files, screenshots of both states at both widths, bundle size before→after, commit message. Update task 5 Status in PLAN.md.
 ```
+
+**Task 5 report (front-end-engineer, 2026-11-30)**: built; needs a real Google sign-in to confirm the live avatar (task 6).
+- Files: `src/components/Header.jsx`, `GoogleSignInButton.jsx`, `UserBadge.jsx`; `src/styles/header.css`, `google-sign-in-button.css`, `user-badge.css`; `src/App.jsx` renders `<Header/>` above `<Wordmark/>`; new tokens in `global.css` (`--surface`, `--border`, `--focus`, `--header-h`, `--ease-out`). No component imports `supabase`; only `useAuth()`.
+- Header is `position: fixed` (64px), so the wordmark never shifts; it renders an empty bar while `loading`.
+- **Avatar rule (task 3, fix 3):** `UserBadge` renders `<img>` only when `avatarUrl` starts with `https://`. Checked with a temporary mock (since removed): `data:` and `http:` → no `<img>` in the DOM, initial-letter shown; an `https://` URL that fails to load → initial-letter via `onError`.
+- Checked at desktop and 375px: both states fit, no horizontal scroll, a long name truncates with an ellipsis and Sign out stays on screen, Tab reaches each control with a visible ring. Hover tint and press use opacity/transform only; reduced-motion fallbacks are in CSS but not visually tested.
+- Bundle (gzip): main JS 69.84 → 70.81 kB, CSS 0.79 → 1.40 kB; `auth` chunk unchanged at 56.46 kB.
+- Not verified: a real Google avatar loading (needs a sign-in, task 6). The console's `POST /api/visit 502` under `npm run dev` is pre-existing (api/ only runs under `vercel dev`).
 
 **Task 6**
 ```
