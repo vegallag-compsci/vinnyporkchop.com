@@ -85,6 +85,14 @@ Clean: RLS on, grants explicit, `anon` fully revoked, `authenticated` select-own
 - **3 (metadata cleaning):** the migration (still unapplied, edited in place) gains `public.profile_name(jsonb)` (trim, `left(..., 80)`, blank → null) and `public.profile_avatar(jsonb)` (kept only if `^https://` and ≤ 2048 chars, else null). Both triggers use them, and on sign-in a bad or missing value keeps the old one. The helpers are `immutable`, `search_path = ''`, and execute is revoked from `public, anon, authenticated`. No CHECK constraint. Ran the same expressions against dev Postgres on 10 inputs: Google `full_name`/`avatar_url` and `name`/`picture` pass; `http:`, `data:`, `javascript:`, over-length URLs, and blank/empty/null metadata → null; a 500-char name is cut to 80.
 - Bundle unchanged: main 69.84 kB gzip, lazy `auth` chunk 56.46 kB.
 
+**Task 3 fixes (devops, 2026-11-30)**: devops' parts of fixes 1 and 2 are done on dev, so fixes 1–3 are all in; ready for security to re-review.
+- **1b (allow-list):** the user removed the wildcard `https://vinnyporkchop-com-*-porkchop1.vercel.app/**`, because anyone could create a project named like `vinnyporkchop-com-evil-porkchop1` and get a `.vercel.app` address that matches it. Dev Auth → URL Configuration is now exactly:
+  - Site URL: `http://localhost:5173`
+  - Redirect URLs: `http://localhost:5173/**`, `http://localhost:3000/**`, `https://vinnyporkchop-com-git-feature-google-login-porkchop1.vercel.app/**`
+  - Only this project can hold that branch address. Each future branch that needs sign-in on its preview gets its own exact entry (README → Supabase).
+  - Not verified from outside: `/authorize` passes `redirect_to` through unchanged, and Supabase only checks it at the callback after a real Google sign-in. QA checks it in task 6 (preview redirects back to the preview, and nowhere else).
+- **2 (Email provider):** disabled on dev. Confirmed: `/auth/v1/settings` → `google: true`, `email: false`. Task 8 does the same on main.
+
 **Task 4**
 ```
 Agent: devops

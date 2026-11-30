@@ -65,6 +65,12 @@ Table changes live as SQL files in `supabase/migrations/`. Always apply to **dev
 
 Dashboard: https://supabase.com/dashboard → Table Editor to see rows.
 
+### Google sign-in on a branch preview
+Supabase only sends people back to addresses on its allow-list, and we list each preview exactly. A wildcard would also match other people's Vercel projects. For a branch that needs sign-in on its preview:
+1. Dev project → **Authentication → URL Configuration → Redirect URLs → Add URL**.
+2. Enter `https://vinnyporkchop-com-git-<branch>-porkchop1.vercel.app/**`, with the branch name's `/` turned into `-` (e.g. `feature/google-login` → `feature-google-login`). Copy the exact address from the branch's deployment in Vercel if unsure.
+3. Remove the entry once the branch is merged.
+
 ---
 
 ## Git
