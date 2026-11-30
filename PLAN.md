@@ -14,7 +14,7 @@ Branch for all of it: `feature/google-login` (user creates it before task 2).
 | 3 | Security review of task 2 | security | done | No high/medium findings open | 2 |
 | 4 | Apply `profiles` migration to **dev** | devops | done | `npx supabase db push --remote` done; trigger creates a row on first sign-in | 3 |
 | 5 | Header UI: Google button / avatar + "Welcome, {name}." + sign out | front-end-engineer | done | Header renders both states from `useAuth()` only; lint + build pass | 2 |
-| 6 | Test locally and on the branch preview | qa | todo | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
+| 6 | Test locally and on the branch preview | qa | done | Sign in, refresh (stays signed in), sign out, new account, phone width all pass | 4, 5 |
 | 7 | User commits, pushes branch, checks preview, merges to `main` | user | todo | Merged | 6 |
 | 8 | Production: Google provider + redirect URLs on **main** Supabase, push migration to main | devops | todo | Sign-in works on vinnyporkchop.com; `/api/health` ok | 7 + user go-ahead |
 
@@ -147,6 +147,28 @@ Context: PLAN.md tasks 1–5. Cases: signed-out shows Google button; sign in →
 Done when: every case passes or fails with steps to reproduce.
 Report back: pass/fail per case, bugs with severity. Update task 6 Status in PLAN.md.
 ```
+
+**Task 6 report (qa, 2026-11-30)**: **passed; task 7 can proceed.** No bugs found. Tested on the preview `https://vinnyporkchop-com-git-feature-google-login-porkchop1.vercel.app` (deployment from 12:35:55, right after `b91aff4`) and on localhost:5173.
+- **Pass:**
+  - Signed out shows "Continue with Google".
+  - Sign-in on the preview lands back on the preview, not localhost or prod; local sign-in lands on localhost. Avatar (`https://`, `no-referrer`) and "Welcome, {name}." show.
+  - Refresh stays signed in. No button flash; CLS 0.
+  - Sign out brings the button back and clears every `sb-*` key.
+  - At 375px both states fit, with no horizontal scroll and an ellipsis on long names. Hover styles sit behind `(hover: hover)`, so nothing sticks on touch.
+  - Tab reaches the button with a visible ring, and Enter starts sign-in.
+  - No console errors on the preview. Preview `/api/health` returns `ok: true` (dev project, `visits` locked). Lint and build pass; bundle unchanged (main 70.81 kB, `auth` 56.46 kB gzip).
+  - Dev DB: RLS on; `anon` has nothing, `authenticated` select only; both triggers present.
+  - **New account** (user's own Chrome): `auth.users` and `profiles` both went 1 → 2. The new row has a name and an `https://` avatar.
+  - **Unlisted redirect** (`redirect_to=https://example.com/qa`): fell back to the Site URL `http://localhost:5173`; never reached example.com.
+- **Notes for security and task 8:**
+  - Supabase still answers a hand-made `/authorize` without `code_challenge` using the implicit flow (tokens in `#`). Our app always uses PKCE, so only the exact-match allow-list limits where tokens can go. Task 8's production allow-list must also be exact entries only.
+  - During the test the user pasted a resulting dev token URL into chat. That session is gone: the dev SQL Editor shows 0 rows in `auth.sessions` and in `auth.refresh_tokens`.
+- **Low / nits (senior-engineer / front-end-engineer, optional):**
+  - On insert, `profiles.created_at` uses the column default `now()`, about 9 ms before `auth.users.created_at`. The sign-in upsert copies the auth value instead, so the two paths disagree. Nobody can see the difference; fixing it would take a new migration.
+  - After sign-in, supabase-js leaves 2 used `sb-*-code-verifier` keys in localStorage (seen on preview and local). They're harmless and sign out clears them.
+  - The Sign out button is 32px tall. That passes the WCAG AA minimum of 24px but is under the 44px touch guideline.
+- **Not tested:** reduced-motion rendering (the CSS has 4 `prefers-reduced-motion` rules, but I couldn't emulate the setting). I didn't watch the new account's header myself; the user did that in Chrome.
+- Preview only: Deployment Protection sends anyone not signed in to Vercel to Vercel's login page, and the Vercel toolbar is the first thing Tab reaches.
 
 **Task 8**
 ```
