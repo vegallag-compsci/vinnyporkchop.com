@@ -60,7 +60,7 @@ Report back: files changed, the final hook contract, bundle size before→after,
 - Bundle (gzip): main JS 68.95 → 69.84 kB; supabase-js lands in a lazy `auth` chunk (56.45 kB) that loads after first paint.
 - Verified locally against dev: signed-out → Google → back to localhost signed in with name + avatar; refresh stays signed in; sign out clears the session.
 - Not verified: the `profiles` table and triggers (they need task 4); preview URL redirects (task 6).
-- For front-end-engineer: after sign-in the URL keeps a bare `#` (supabase-js strips the tokens and leaves the hash). It's cosmetic; clear it with `history.replaceState` if wanted.
+- ~~For front-end-engineer: bare `#` after sign-in~~. Gone since the switch to PKCE (see the fixes below the task 3 report).
 - For security (task 3): the review scope is the migration plus `lib/auth.js` (`redirectTo = window.location.origin`).
 
 **Task 3**
@@ -79,6 +79,11 @@ Report back: findings list; say clearly whether task 4 can proceed. Update task 
 4. **Low: no security headers / CSP.** The repo has no `vercel.json`, and the session lives in localStorage, so any future XSS becomes an account takeover. There is no XSS surface today, because React escapes the name and no `dangerouslySetInnerHTML` is used. Add `Content-Security-Policy` (scripts `'self'`, `connect-src` the Supabase URL, `img-src` `'self' https:`), `X-Content-Type-Options`, `Referrer-Policy`, and `frame-ancestors 'none'` as a follow-up task.
 
 Clean: RLS on, grants explicit, `anon` fully revoked, `authenticated` select-own only via `(select auth.uid()) = id`, no insert/update/delete for browser roles; both functions are `security definer` with `search_path = ''` and execute revoked from `public, anon, authenticated`; sign-in trigger guarded by `is distinct from`. No secrets in tracked files or history (only `sb_secret_...` placeholders); `.env*`, `*.local`, `vercel-*.env` ignored; built `dist/` has no secret key (the one `sb_secret_` hit is supabase-js's prefix check); only the publishable key is `VITE_`. Dev DB: `profiles` not yet applied, `visits` RLS on with no browser grants, no triggers on `auth.users`; advisors show only the known `visits` no-policy info and leaked-password protection (moot once Email is off). `npm audit --omit=dev`: 0 vulnerabilities.
+
+**Task 3 fixes (senior-engineer, 2026-11-30)**: fixes for 1 and 3 are in; ready for security to re-review. Fix 2, the 1b allow-list narrowing, and 4 are still open (devops / front-end / follow-up).
+- **1 (PKCE):** `src/lib/supabase.js` now passes `{ auth: { flowType: 'pkce' } }`. Verified on dev in the auth edge logs: `/authorize` carries `code_challenge_method=s256`, then `POST /token?grant_type=pkce` returns 200. The redirect lands on a clean `http://localhost:5173/` (no token fragment). Refresh stays signed in, and sign out clears all `sb-*` keys.
+- **3 (metadata cleaning):** the migration (still unapplied, edited in place) gains `public.profile_name(jsonb)` (trim, `left(..., 80)`, blank → null) and `public.profile_avatar(jsonb)` (kept only if `^https://` and ≤ 2048 chars, else null). Both triggers use them, and on sign-in a bad or missing value keeps the old one. The helpers are `immutable`, `search_path = ''`, and execute is revoked from `public, anon, authenticated`. No CHECK constraint. Ran the same expressions against dev Postgres on 10 inputs: Google `full_name`/`avatar_url` and `name`/`picture` pass; `http:`, `data:`, `javascript:`, over-length URLs, and blank/empty/null metadata → null; a 500-char name is cut to 80.
+- Bundle unchanged: main 69.84 kB gzip, lazy `auth` chunk 56.46 kB.
 
 **Task 4**
 ```

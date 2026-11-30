@@ -22,6 +22,31 @@ create policy "Users can read their own profile"
   to authenticated
   using ((select auth.uid()) = id);
 
+-- user_metadata is user-controlled (signup data, auth.updateUser), so clean it before it lands in a
+-- table other people may eventually see. Cleaning instead of a CHECK constraint so bad input can
+-- never make sign-up fail. Both return null when there's nothing usable.
+create function public.profile_name(meta jsonb)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select nullif(left(btrim(coalesce(meta ->> 'full_name', meta ->> 'name')), 80), '');
+$$;
+
+-- Only https URLs of sane length: no http:, data:, javascript: or megabyte strings.
+create function public.profile_avatar(meta jsonb)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when url ~ '^https://' and length(url) <= 2048 then url
+  end
+  from (select coalesce(meta ->> 'avatar_url', meta ->> 'picture') as url) as m;
+$$;
+
 -- Trigger functions run as their owner (security definer) because the signing-in user has no write access.
 -- search_path is empty so every name is schema-qualified and can't be hijacked.
 create function public.handle_new_user()
@@ -34,8 +59,8 @@ begin
   insert into public.profiles (id, full_name, avatar_url, last_sign_in_at)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name'),
-    coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture'),
+    public.profile_name(new.raw_user_meta_data),
+    public.profile_avatar(new.raw_user_meta_data),
     new.last_sign_in_at
   )
   on conflict (id) do nothing;
@@ -44,6 +69,7 @@ end;
 $$;
 
 -- Keeps name/avatar in step with Google and records each sign-in.
+-- A bad or missing new value keeps the old one rather than wiping it.
 create function public.handle_user_sign_in()
 returns trigger
 language plpgsql
@@ -53,15 +79,17 @@ as $$
 begin
   update public.profiles
   set
-    full_name = coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', full_name),
-    avatar_url = coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture', avatar_url),
+    full_name = coalesce(public.profile_name(new.raw_user_meta_data), full_name),
+    avatar_url = coalesce(public.profile_avatar(new.raw_user_meta_data), avatar_url),
     last_sign_in_at = new.last_sign_in_at
   where id = new.id;
   return new;
 end;
 $$;
 
--- These are trigger-only; nobody should be able to call them through the API.
+-- Internal helpers and trigger-only functions; nobody should call them through the API.
+revoke execute on function public.profile_name(jsonb) from public, anon, authenticated;
+revoke execute on function public.profile_avatar(jsonb) from public, anon, authenticated;
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
 revoke execute on function public.handle_user_sign_in() from public, anon, authenticated;
 
