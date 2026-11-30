@@ -18,7 +18,7 @@ Run every command below from the `front-end` folder unless noted.
 |---|---|---|
 | `npm install` | Installs dependencies. Run after cloning or when `package.json` changes. | — |
 | `npm run dev` | Site only, with instant reload on save. `api/` functions don't run. | http://localhost:5173 |
-| `vercel dev` | Site **and** `api/` functions, using the dev database. | http://localhost:3000 |
+| `vercel dev` | Site **and** `api/` functions, using the dev database, with the same security headers as production. Serves a production build, so restart it to see code changes. | http://localhost:3000 |
 | `npm run dev -- --host` | Same as `npm run dev`, reachable from your phone on the same Wi-Fi. | the "Network" URL it prints |
 | `npm run lint` | Checks code for mistakes. | — |
 | `npm run build` | Builds the production version into `dist/`, like Vercel does. | — |
